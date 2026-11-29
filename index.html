@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ANTENNA TOOL V2 // THIÊN TRẦN</title>
+<style>
+    * { box-sizing: border-box; }
+    body { background: #050505; color: #e0e0e0; font-family: monospace; padding: 20px; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+    .box { background: #0a0a0d; border: 1px solid #ff2d55; padding: 30px; max-width: 500px; width: 100%; border-radius: 12px; box-shadow: 0 0 30px rgba(255,45,85,.2); text-align: center; }
+    h2 { color: #ff2d55; letter-spacing: 3px; text-transform: uppercase; text-shadow: 0 0 10px #ff2d55; margin-bottom: 20px; }
+    .dz { border: 2px dashed #333; padding: 40px; text-align: center; color: #888; cursor: pointer; margin-bottom: 20px; border-radius: 8px; transition: 0.3s; }
+    .dz:hover { border-color: #ff2d55; color: #ff2d55; background: rgba(255,45,85,.05); }
+    .dz input { display: none; }
+    .row { display: flex; gap: 10px; margin-bottom: 15px; align-items: center; justify-content: center; }
+    .row label { font-size: 13px; color: #aaa; }
+    .row input, .row select { padding: 8px; background: #000; border: 1px solid #333; color: #0f0; outline: none; border-radius: 5px; font-family: monospace; text-align: center;}
+    button { width: 100%; padding: 15px; background: #ff2d55; color: #000; border: none; font-weight: bold; font-size: 14px; cursor: pointer; border-radius: 5px; margin-top: 10px; letter-spacing: 2px; transition: 0.2s; }
+    button:hover { background: #ff4066; box-shadow: 0 0 15px #ff2d55; }
+    button:disabled { background: #333; color: #666; cursor: not-allowed; box-shadow: none; }
+    button.dl { background: #0f0; color: #000; display: none; margin-top: 10px; }
+    button.dl:hover { background: #5f5; box-shadow: 0 0 15px #0f0; }
+    .lg { background: #000; border: 1px solid #222; padding: 15px; height: 150px; overflow: auto; font-size: 12px; margin-top: 20px; border-radius: 5px; color: #888; text-align: left; }
+    .lg .ok { color: #0f0; }
+    .lg .er { color: #ff2d55; }
+    .lg .wn { color: #fa3; }
+</style>
+</head>
+<body>
+
+<div class="box">
+    <h2>ANTENNA EXTENDER V2</h2>
+    
+    <div class="dz" id="dz">
+        <input type="file" id="fileInput" accept=".bin,.bytes,.txt">
+        <div id="dzText">Drop file avatar .bin vào đây</div>
+    </div>
+
+    <div class="row">
+        <label>Bone:</label>
+        <select id="boneSelect">
+            <option value="bone_RightHand">Tay Phải</option>
+            <option value="bone_LeftHand">Tay Trái</option>
+            <option value="bone_Head">Đầu</option>
+        </select>
+    </div>
+
+    <div class="row">
+        <label>Độ dài:</label>
+        <input type="number" id="scaleVal" value="50" min="1" max="9999" style="width: 80px;">
+    </div>
+
+    <button id="btnScan" disabled style="background:#00e5ff; color:#000;">DÒ TÌM SCALE</button>
+    <button id="btnProcess" disabled>KÉO DÀI NGAY</button>
+    <button id="btnDownload" disabled class="dl">TẢI FILE ĐÃ CHỈNH</button>
+    
+    <div class="lg" id="log">// Chưa có file. Hãy upload file avatar.bin</div>
+</div>
+
+<script>
+    const dz = document.getElementById('dz');
+    const fileInput = document.getElementById('fileInput');
+    const btnScan = document.getElementById('btnScan');
+    const btnProcess = document.getElementById('btnProcess');
+    const btnDownload = document.getElementById('btnDownload');
+    const logEl = document.getElementById('log');
+    
+    let fileData = null;
+    let fileName = '';
+    let patchedData = null;
+
+    function log(msg, type = '') {
+        const d = document.createElement('div');
+        d.className = type;
+        d.textContent = '> ' + msg;
+        logEl.appendChild(d);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    dz.onclick = () => fileInput.click();
+    dz.ondragover = (e) => { e.preventDefault(); dz.style.borderColor = '#ff2d55'; };
+    dz.ondragleave = () => { dz.style.borderColor = '#333'; };
+    dz.ondrop = (e) => {
+        e.preventDefault();
+        dz.style.borderColor = '#333';
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    };
+    fileInput.onchange = function() { if (this.files.length) handleFile(this.files[0]); };
+
+    function handleFile(file) {
+        fileName = file.name;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            fileData = new Uint8Array(e.target.result);
+            patchedData = new Uint8Array(fileData);
+            log('Đã load: ' + file.name + ' (' + file.size + ' bytes)', 'ok');
+            btnScan.disabled = false;
+            btnProcess.disabled = false;
+            btnDownload.style.display = 'none';
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function tb(str) {
+        let b = new Uint8Array(str.length);
+        for (let i = 0; i < str.length; i++) b[i] = str.charCodeAt(i) & 255;
+        return b;
+    }
+
+    function fnd(buf, needle) {
+        let o = [], nl = needle.length;
+        if (!nl) return o;
+        outer: for (let i = 0; i <= buf.length - nl; i++) {
+            for (let j = 0; j < nl; j++) if (buf[i+j] !== needle[j]) continue outer;
+            o.push(i);
+        }
+        return o;
+    }
+
+    // Hàm dò tìm cụm Float 1.0f gần bone
+    function findFloatPositions(start, end) {
+        let results = [];
+        for (let p = start; p < end; p++) {
+            if (p + 4 > patchedData.length) break;
+            // Check 1.0f (00 00 80 3F) hoặc 0.999f (FF FF 7F 3F)
+            if ((patchedData[p]===0x00 && patchedData[p+1]===0x00 && patchedData[p+2]===0x80 && patchedData[p+3]===0x3F) ||
+                (patchedData[p]===0xFF && patchedData[p+1]===0xFF && patchedData[p+2]===0x7F && patchedData[p+3]===0x3F)) 
+            {
+                results.push(p);
+            }
+        }
+        return results;
+    }
+
+    btnScan.onclick = () => {
+        if (!fileData) return;
+        let boneName = document.getElementById('boneSelect').value;
+        log('Đang dò tìm: ' + boneName + '...', 'wn');
+        
+        let hits = fnd(patchedData, tb(boneName));
+        
+        if (hits.length === 0) {
+            log('Không tìm thấy chữ ' + boneName + '!', 'er');
+            return;
+        }
+
+        log('Tìm thấy ' + hits.length + ' vị trí chứa ' + boneName, 'ok');
+        
+        let foundAnyScale = false;
+
+        for (let i = 0; i < hits.length; i++) {
+            let startScan = hits[i] + boneName.length + 1; // Bắt đầu ngay sau tên bone
+            let endScan = startScan + 256; // Quét xa hơn (256 byte)
+            
+            let floats = findFloatPositions(startScan, endScan);
+            
+            if (floats.length > 0) {
+                log('Tại vị trí 0x' + hits[i].toString(16) + ':', '');
+                floats.forEach(p => {
+                    log(' - Có float 1.0f tại 0x' + p.toString(16) + ' (cách ' + (p - hits[i]) + ' byte)', 'ok');
+                });
+                foundAnyScale = true;
+            }
+        }
+        
+        if (!foundAnyScale) {
+            log('Không tìm thấy cụm Scale (1.0f) nào trong phạm vi 256 byte!', 'er');
+        }
+    };
+
+    btnProcess.onclick = () => {
+        if (!fileData) return;
+        let boneName = document.getElementById('boneSelect').value;
+        let scaleValue = parseFloat(document.getElementById('scaleVal').value);
+        
+        if (isNaN(scaleValue) || scaleValue <= 0) {
+            log('Độ dài không hợp lệ!', 'er');
+            return;
+        }
+
+        log('Bắt đầu patch ' + boneName + ' thành ' + scaleValue + 'x...', 'wn');
+        
+        let hits = fnd(patchedData, tb(boneName));
+        let fBytes = new Uint8Array(new Float32Array([scaleValue]).buffer);
+        let patchCount = 0;
+
+        for (let i = 0; i < hits.length; i++) {
+            let startScan = hits[i] + boneName.length + 1;
+            let endScan = startScan + 256;
+            
+            let floats = findFloatPositions(startScan, endScan);
+            
+            if (floats.length > 0) {
+                // Lấy cụm float đầu tiên tìm thấy
+                let p = floats[0];
+                
+                // Ghi đè 3 cụm float (X, Y, Z) liên tiếp thành độ dài mới
+                patchedData[p] = fBytes[0]; patchedData[p+1] = fBytes[1]; patchedData[p+2] = fBytes[2]; patchedData[p+3] = fBytes[3];
+                patchedData[p+4] = fBytes[0]; patchedData[p+5] = fBytes[1]; patchedData[p+6] = fBytes[2]; patchedData[p+7] = fBytes[3];
+                patchedData[p+8] = fBytes[0]; patchedData[p+9] = fBytes[1]; patchedData[p+10] = fBytes[2]; patchedData[p+11] = fBytes[3];
+                
+                patchCount++;
+                log('Đã ghi đè Scale tại 0x' + p.toString(16), 'ok');
+            }
+        }
+
+        if (patchCount > 0) {
+            log('✔ Đã sửa ' + patchCount + ' vị trí!', 'ok');
+            btnDownload.disabled = false;
+            btnDownload.style.display = 'block';
+        } else {
+            log('✘ Không tìm thấy Scale 1.0f nào để ghi đè!', 'er');
+        }
+    };
+
+    btnDownload.onclick = () => {
+        if (!patchedData) return;
+        const blob = new Blob([patchedData], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'antenna_' + fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        log('Đã xuất file: antenna_' + fileName, 'ok');
+    };
+</script>
+</body>
+</html>
